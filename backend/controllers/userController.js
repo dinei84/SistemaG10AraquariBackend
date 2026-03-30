@@ -1,11 +1,18 @@
 const admin = require('../config/firebase-admin');
+const {
+  DEFAULT_ROLE,
+  ROLES,
+  isValidRole,
+  listUsersWithRoles,
+  setUserRole
+} = require('../services/userRoleService');
 
 /**
  * Obtu00e9m os dados do usuu00e1rio atual
  */
 const getCurrentUser = async (req, res) => {
   try {    
-    const { uid, email, name } = req.user;
+    const { uid, email, name, role } = req.user;
     
     if (!admin.isInitialized) {
       return res.status(200).json({
@@ -15,7 +22,8 @@ const getCurrentUser = async (req, res) => {
         photoURL: 'https://via.placeholder.com/150',
         emailVerified: true,
         creationTime: new Date().toISOString(),
-        lastSignInTime: new Date().toISOString()
+        lastSignInTime: new Date().toISOString(),
+        role: role || ROLES.ADMIN
       });
     }
     
@@ -29,7 +37,8 @@ const getCurrentUser = async (req, res) => {
         photoURL: userRecord.photoURL,
         emailVerified: userRecord.emailVerified,
         creationTime: userRecord.metadata.creationTime,
-        lastSignInTime: userRecord.metadata.lastSignInTime
+        lastSignInTime: userRecord.metadata.lastSignInTime,
+        role: role || DEFAULT_ROLE
       });
     } catch (firebaseError) {
       console.warn('Erro ao obter dados do Firebase:', firebaseError);
@@ -37,7 +46,8 @@ const getCurrentUser = async (req, res) => {
         uid: uid,
         email: email,
         displayName: name || email.split('@')[0],
-        photoURL: null
+        photoURL: null,
+        role: role || DEFAULT_ROLE
       });
     }
   } catch (error) {
@@ -86,7 +96,45 @@ const updateUser = async (req, res) => {
   }
 };
 
+const listUsers = async (req, res) => {
+  try {
+    const users = await listUsersWithRoles();
+    return res.status(200).json(users);
+  } catch (error) {
+    console.error('Erro ao listar usuarios:', error);
+    return res.status(500).json({ message: 'Erro ao listar usuarios' });
+  }
+};
+
+const updateUserRole = async (req, res) => {
+  try {
+    const { uid } = req.params;
+    const { role } = req.body;
+
+    if (!uid || !role) {
+      return res.status(400).json({ message: 'UID e role sao obrigatorios' });
+    }
+
+    if (!isValidRole(role)) {
+      return res.status(400).json({
+        message: `Role invalida. Use: ${Object.values(ROLES).join(', ')}`
+      });
+    }
+
+    const updatedUser = await setUserRole(uid, role, req.user.uid);
+    return res.status(200).json({
+      message: 'Role atualizada com sucesso',
+      user: updatedUser
+    });
+  } catch (error) {
+    console.error('Erro ao atualizar role do usuario:', error);
+    return res.status(500).json({ message: 'Erro ao atualizar role do usuario' });
+  }
+};
+
 module.exports = {
   getCurrentUser,
-  updateUser
+  updateUser,
+  listUsers,
+  updateUserRole
 };
